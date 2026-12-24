@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>صندوق الصور</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef2f1;--card:#fff;--ink:#12302c;--mute:#5d7672;--acc:#0f766e;--on:#fff;--line:#cfdcd9}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f1d1b;--card:#172b28;--ink:#e6f2ef;--mute:#93ada8;--acc:#2dd4bf;--on:#06201c;--line:#2a443f}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1d1b;--card:#172b28;--ink:#e6f2ef;--mute:#93ada8;--acc:#2dd4bf;--on:#06201c;--line:#2a443f}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Tajawal,Tahoma,sans-serif}
+html,body{height:100%}
+main{height:100%;max-width:900px;margin:auto;display:flex;flex-direction:column;gap:8px;padding:10px}
+h1{font-size:1.3rem;margin:0}
+button,.pick{font:inherit;font-weight:500;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:10px 4px;text-align:center}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,.pick:focus-within{outline:3px solid var(--acc)}
+.pick input{position:absolute;opacity:0;width:1px;height:1px}
+[hidden]{display:none!important}
+#stage{flex:1;min-height:0;background:var(--card);border-radius:16px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#big{width:100%;height:100%;object-fit:contain}
+#thumbs{display:flex;gap:6px;overflow-x:auto;min-height:62px}
+#thumbs button{flex:0 0 62px;height:62px;padding:0;overflow:hidden}
+#thumbs button[aria-pressed=true]{border:3px solid var(--acc)}
+#thumbs img{width:100%;height:100%;object-fit:cover}
+nav{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
+nav button[aria-pressed=true],.dl{background:var(--acc);color:var(--on);border-color:var(--acc)}
+#msg{color:var(--mute);margin:0}
+#msg:empty{display:none}
+#date{color:var(--mute)}
+#stage{position:relative}
+#stage .dl{position:absolute;bottom:12px;left:12px;width:56px;height:56px;border-radius:50%;padding:14px}
+svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#stage .dl svg{display:block;width:100%;height:100%}
+nav button{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:60px}
+#rm{position:absolute;bottom:12px;right:12px;width:56px;height:56px;border-radius:50%;padding:14px;color:#c62828}
+#rm svg{display:block;width:100%;height:100%}
+#rm.sure{background:#c62828;border-color:#c62828;color:#fff}
+#stage .dl,#rm{width:44px;height:44px;padding:11px}
+nav button{flex-direction:row;justify-content:center;gap:8px;min-height:44px;padding:8px 4px}
+nav svg{width:20px;height:20px}
+input,.go{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.go{background:var(--acc);color:var(--on);text-align:center;cursor:pointer;display:block}
+#login{display:flex;flex-direction:column;gap:10px;margin-top:30px}
+</style>
+</head>
+<body>
+<p id="msg" role="status" style="text-align:center"></p>
+<main id="app">
+<h1>صندوق الصور</h1>
+<div id="stage"><img id="big" alt="" hidden><span id="empty"></span><button id="dl" class="dl" aria-label="تنزيل الصورة" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/></svg></button><button id="rm" aria-label="حذف الصورة" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button></div>
+<small id="date"></small>
+<div id="thumbs"></div>
+<nav aria-label="شريط الأزرار">
+<button id="tn" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01"/></svg><span id="nn">الجديدة</span></button>
+<button id="to" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v4H4zM5 8v12h14V8M10 12h4"/></svg><span id="no">القديمة</span></button>
+</nav>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const sb=supabase.createClient('https://cvkzrsvyprnflspriebe.supabase.co','sb_publishable_N8QAXt2PV_9qm1fFGQ0mBg_nZdktoLa');
+const $=id=>document.getElementById(id), say=t=>$('msg').textContent=t, bucket=()=>sb.storage.from('images');
+let photos=[],old=false,sel=null,armed=null;
+const cur=()=>photos.find(p=>p.path===sel);
+function disarm(){armed=null;$('rm').classList.remove('sure');say('')}
+async function load(){
+  const all=[];
+  for(const dir of ['new','old']){
+    const {data,error}=await bucket().list(dir,{limit:100,sortBy:{column:'created_at',order:'desc'}});
+    if(error){say('تعذر تحميل الصور: '+error.message);return}
+    for(const f of data)if(f.id)all.push({path:dir+'/'+f.name,name:f.name,old:dir==='old',at:f.created_at});
+  }
+  if(all.length){
+    const {data,error}=await bucket().createSignedUrls(all.map(p=>p.path),3600);
+    if(error){say('تعذر عرض الصور: '+error.message);return}
+    all.forEach((p,i)=>p.url=data[i].signedUrl);
+  }
+  photos=all;render();
+}
+function render(){
+  const list=photos.filter(p=>p.old===old);
+  if(!list.some(p=>p.path===sel))sel=list[0]?.path??null;
+  const p=cur();
+  $('nn').textContent='الجديدة ('+photos.filter(x=>!x.old).length+')';
+  $('no').textContent='القديمة ('+photos.filter(x=>x.old).length+')';
+  $('tn').setAttribute('aria-pressed',!old);$('to').setAttribute('aria-pressed',old);
+  $('big').hidden=$('dl').hidden=$('rm').hidden=!p;
+  if(p){$('big').src=p.url;$('big').alt=p.name}
+  $('empty').textContent=p?'':old?'لا توجد صور قديمة.':'لا توجد صور جديدة.';
+  $('date').textContent=p?new Date(p.at).toLocaleString('ar-DZ'):'';
+  const t=$('thumbs');t.textContent='';
+  for(const x of list){
+    const b=document.createElement('button'),i=document.createElement('img');
+    i.src=x.url;i.alt=x.name;i.loading='lazy';
+    b.setAttribute('aria-pressed',x.path===sel);b.onclick=()=>{sel=x.path;disarm();render()};
+    b.append(i);t.append(b);
+  }
+}
+$('dl').onclick=async()=>{
+  const p=cur();if(!p)return;
+  const {data,error}=await bucket().download(p.path);
+  if(error)return say('لم يتم التنزيل: '+error.message);
+  const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=p.name;
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+  if(!p.old){const r=await bucket().move(p.path,'old/'+p.name);if(!r.error)load()}
+};
+$('rm').onclick=async()=>{
+  const p=cur();if(!p)return;
+  if(armed!==p.path){armed=p.path;$('rm').classList.add('sure');say('اضغط مرة ثانية لتأكيد الحذف النهائي.');return}
+  disarm();
+  const {data,error}=await bucket().remove([p.path]);
+  if(error||!data.length)return say('تعذر حذف الصورة.');
+  load();
+};
+$('tn').onclick=()=>{old=false;disarm();render();load()};
+$('to').onclick=()=>{old=true;disarm();render();load()};
+load();
+</script>
+</body>
+</html>
